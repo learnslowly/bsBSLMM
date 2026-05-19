@@ -1,0 +1,76 @@
+#!/bin/bash
+#SBATCH --job-name=finalize
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=32
+#SBATCH --time=1-00:00:00
+#SBATCH --output=logs/finalize_%j.out
+#SBATCH --error=logs/finalize_%j.err
+
+# Per-chromosome finalize: aggregate CV chunks, run inference on the
+# production test cohort, and write a bsBSLMM-only summary via
+# scripts/finalize_summary.py.
+#
+# Required env: CHR
+# Optional env:
+#   PREFIX (default `bsbslmm`; the canonical bsBSLMM). For the block-only
+#          ablation set PREFIX=bsbslmm_block_only — outputs land in the
+#          parallel `bsbslmm_block_only_*_chr${CHR}` tree.
+#   LABEL  (default "bsBSLMM chr${CHR}")
+
+set -e
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+CHR=${CHR:?CHR must be set, e.g. CHR=6}
+PREFIX=${PREFIX:-bsbslmm}
+LABEL=${LABEL:-bsBSLMM chr${CHR}}
+FDEV_DIR=results/benchmark_G/${PREFIX}_fulldev_chr${CHR}
+TEST_DIR=results/benchmark_G/${PREFIX}_test_chr${CHR}
+ANALYSIS_DIR=results/benchmark_G/${PREFIX}_analysis_chr${CHR}
+CV_CSV=results/benchmark_G/${PREFIX}_chr${CHR}.csv
+
+mkdir -p "$ANALYSIS_DIR"
+
+echo "[$(date)] Aggregating chunk CV CSVs for chr${CHR} (PREFIX=$PREFIX)..."
+python3 -c "
+import pandas as pd, glob
+parts = sorted(glob.glob('results/benchmark_G/${PREFIX}_cv_chr${CHR}_chunk*.csv'))
+print(f'Merging {len(parts)} chunk CSVs')
+dfs = [pd.read_csv(p) for p in parts]
+merged = pd.concat(dfs, ignore_index=True).drop_duplicates(subset=['gene_id'], keep='last')
+merged.to_csv('$CV_CSV', index=False)
+print(f'Wrote {len(merged)} genes to $CV_CSV')
+"
+
+echo "[$(date)] Inference on production chr${CHR} test cohort"
+VCF_TEST="${DATA_DIR}/1KGP/split/1KGP_chr${CHR}_ALL_test.vcf.gz"
+EXPR_TEST="${DATA_DIR}/GEUVADIS/split/EUR/GEUVADIS_chr${CHR}_EUR_test_gene_exp_peer_adjusted.txt"
+python3 -u scripts/inference_bsbslmm.py \
+    --data_dir data/real_G \
+    --fulldev_dir $FDEV_DIR \
+    --output_dir $TEST_DIR \
+    --vcf_test $VCF_TEST --expr_test $EXPR_TEST \
+    --chr $CHR --n_jobs 16
+
+echo "[$(date)] Summary"
+python3 -u scripts/finalize_summary.py \
+    --chr $CHR \
+    --cv_csv $CV_CSV \
+    --test_dir $TEST_DIR \
+    --analysis_dir $ANALYSIS_DIR \
+    --label "$LABEL"
+
+echo "[$(date)] Done"

@@ -1,0 +1,29 @@
+#!/bin/bash
+#SBATCH --job-name=biol_stage1
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=02:00:00
+#SBATCH --output=logs/biol_stage1_%j.out
+#SBATCH --error=logs/biol_stage1_%j.err
+
+set -o pipefail
+export PYTHONUNBUFFERED=1
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+echo "[$(date)] start biological analysis Stage 1 on $(hostname)"
+python scripts/biological_analysis_stage1.py
+RC=$?
+echo "[$(date)] end rc=$RC"
+exit $RC

@@ -1,0 +1,54 @@
+#!/bin/bash
+#SBATCH --job-name=speed
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=06:00:00
+#SBATCH --output=logs/speed_%j.out
+#SBATCH --error=logs/speed_%j.err
+
+# Single-threaded BLAS — set BEFORE python starts
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+GENE_LIST=${GENE_LIST:-data/real_G/gene_list_chr20.txt}
+N_GENES=${N_GENES:-10}
+N_SEEDS=${N_SEEDS:-3}
+GENE_SELECTION=${GENE_SELECTION:-p_quantile}
+OUT_CSV=${OUT_CSV:-results/benchmark_G/analysis_speed/speed_chr20.csv}
+METHODS=${METHODS:-lasso,blup,bslmm,bsbslmm_block_only,bsbslmm,bsbslmm_native}
+
+mkdir -p $(dirname $OUT_CSV)
+
+echo "[$(date)] start speed benchmark on $(hostname)"
+echo "  GENE_LIST=$GENE_LIST"
+echo "  N_GENES=$N_GENES, N_SEEDS=$N_SEEDS"
+echo "  GENE_SELECTION=$GENE_SELECTION"
+echo "  METHODS=$METHODS"
+echo "  OUT_CSV=$OUT_CSV"
+echo
+
+python scripts/speed_benchmark.py \
+    --gene_list $GENE_LIST \
+    --n_genes $N_GENES \
+    --gene_selection $GENE_SELECTION \
+    --n_seeds $N_SEEDS \
+    --methods $METHODS \
+    --out_csv $OUT_CSV
+echo "[$(date)] done"

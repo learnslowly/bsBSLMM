@@ -1,0 +1,48 @@
+#!/bin/bash
+#SBATCH --job-name=los_lift_morris
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --time=04:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_lift_morris_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_lift_morris_%j.err
+
+# ============================================================================
+# LOS Step 08: Lift Morris 2019 BMD GWAS sumstats GRCh37 -> GRCh38.
+# Uses metaxcan conda env (has pyliftover).
+#
+# Output:
+#   data/enrichment/morris2019_gwas_sumstats/Morris_BMD_b38.harmonized.txt.gz
+#
+# Network: needs UCSC chain on first run; subsequent runs reuse cached chain.
+# ============================================================================
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV_METAXCAN:-metaxcan}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 08: liftover Morris BMD GRCh37 -> GRCh38"
+echo "  python: $(which python)"
+echo "  pyliftover: $(python -c 'import pyliftover; print(pyliftover.__file__)' 2>&1)"
+
+CHAIN=data/enrichment/morris2019_gwas_sumstats/hg19ToHg38.over.chain.gz
+if [ ! -s "$CHAIN" ]; then
+    echo "[$(date)] fetching chain via wget"
+    wget --no-check-certificate -q -O "$CHAIN" \
+        https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.chain.gz
+    if [ ! -s "$CHAIN" ]; then
+        echo "ERROR: chain download failed; compute node may lack outbound network."
+        echo "  Pre-fetch on login: wget -O $CHAIN <url>, then re-submit."
+        exit 2
+    fi
+fi
+echo "  chain: $(ls -lh "$CHAIN" | awk '{print $5}') $CHAIN"
+
+python -u los/scripts/08_liftover_morris_b37_to_b38.py
+
+echo "[$(date)] step 08 done"

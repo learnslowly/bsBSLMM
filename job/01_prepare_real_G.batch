@@ -1,0 +1,65 @@
+#!/bin/bash
+#SBATCH --job-name=prep
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=12:00:00
+#SBATCH --output=logs/prep_%j.out
+#SBATCH --error=logs/prep_%j.err
+
+# ============================================================================
+# Stage 1 (real data): Prepare per-gene data from VCF + expression.
+#
+# Processes one chromosome at a time via the CHR variable.  For genome-wide
+# runs, submit once per chromosome (see submit_genome_wide.sh).
+#
+# Each joblib worker independently queries the VCF via tabix for its
+# gene's cis-window — O(cis) memory per worker, not O(chromosome).
+# ============================================================================
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+
+# Set CHR via environment variable or default to 20
+CHR=${CHR:-20}
+
+VCF_TRAIN="${DATA_DIR}/1KGP/split/1KGP_chr${CHR}_ALL_train.vcf.gz"
+VCF_VAL="${DATA_DIR}/1KGP/split/1KGP_chr${CHR}_ALL_val.vcf.gz"
+EXPR_FILE="${DATA_DIR}/GEUVADIS/split/EUR/GEUVADIS_chr${CHR}_EUR_train_gene_exp_peer_adjusted.txt"
+OUTPUT_DIR="data/real_G"
+
+# Optional GENCODE/Ensembl GTF for strand-aware TSS (used by bsBSLMM's
+# annotation prior); set GTF_FILE to a .gtf or .gtf.gz to enable. When
+# omitted, gene_info.json stores no strand and downstream runners fall
+# back to the leftmost-coordinate TSS (matches the published v1 numbers).
+GTF_FILE="${GTF_FILE:-}"
+GTF_ARG=""
+[ -n "$GTF_FILE" ] && GTF_ARG="--gtf $GTF_FILE"
+
+mkdir -p $OUTPUT_DIR logs
+
+echo "Prepare real data start: chr${CHR} $(date)"
+
+python scripts/prepare_real_G.py \
+    --vcf $VCF_TRAIN \
+    --vcf_val $VCF_VAL \
+    --expr_file $EXPR_FILE \
+    --output_dir $OUTPUT_DIR \
+    --chr $CHR \
+    $GTF_ARG
+
+echo "Prepare real data finished: chr${CHR} $(date)"

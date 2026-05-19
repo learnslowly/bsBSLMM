@@ -1,0 +1,42 @@
+#!/bin/bash
+#SBATCH --job-name=tigar_los_pred
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=8
+#SBATCH --time=01:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/tigar_los_pred_%A_%a.out
+#SBATCH --error=/path/to/bsBSLMM/logs/tigar_los_pred_%A_%a.err
+
+# 88-task array: SLURM_ARRAY_TASK_ID 1..88
+# decoding to (pop, method, chr): pop = CA|AA, method = elastic_net|dpr, chr = 1..22
+# Order:
+#   tasks  1-22  -> CA, elastic_net, chr 1..22
+#   tasks 23-44  -> CA, dpr,         chr 1..22
+#   tasks 45-66  -> AA, elastic_net, chr 1..22
+#   tasks 67-88  -> AA, dpr,         chr 1..22
+
+set -euo pipefail
+
+TASK=${SLURM_ARRAY_TASK_ID:?need array task id}
+idx=$(( TASK - 1 ))
+pop_idx=$(( idx / 44 ))
+rem=$(( idx % 44 ))
+method_idx=$(( rem / 22 ))
+chr=$(( rem % 22 + 1 ))
+POPS=(CA AA)
+METHODS=(elastic_net dpr)
+POP=${POPS[$pop_idx]}
+METHOD=${METHODS[$method_idx]}
+DATASET=LOS_${POP}
+
+echo "[$(date)] task=${TASK}  DATASET=${DATASET}  METHOD=${METHOD}  CHR=${chr}"
+
+cd /path/to/TIGAR
+
+echo "--- merge ---"
+./02_merge_results.sh "${DATASET}" "${METHOD}" "${chr}"
+
+echo "--- predict ---"
+./03_predict.sh "${DATASET}" "${METHOD}" "${chr}" --thread 8
+
+echo "[$(date)] task=${TASK} done"

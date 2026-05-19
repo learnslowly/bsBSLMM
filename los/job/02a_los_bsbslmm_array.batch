@@ -1,0 +1,62 @@
+#!/bin/bash
+#SBATCH --job-name=los_bsbslmm
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128G
+#SBATCH --time=2-00:00:00
+#SBATCH --output=logs/los_bsbslmm_%A_%a.out
+#SBATCH --error=logs/los_bsbslmm_%A_%a.err
+
+# v2: AA chr2 bsBSLMM tasks OOM'd at cpus=64 + n_jobs=64. Reduced to
+# cpus=16 + 128G mem + n_jobs=16 (default below). Per-chunk runtime
+# extends ~4x but no OOM kills.
+
+# ============================================================================
+# LOS Stage 2a: bsBSLMM Slurm array runner per population.
+# Mirrors job/bsbslmm_array.batch with --data_dir=data/los_${POP}.
+#
+# Required env: CHR, POP
+# ============================================================================
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+CHR=${CHR:?CHR env var required}
+POP=${POP:?POP env var required}
+GENE_LIST=${GENE_LIST:-data/los_${POP}/gene_list_chr${CHR}.txt}
+GENES_PER_TASK=${GENES_PER_TASK:-30}
+N_ITER=${N_ITER:-5000}
+N_BURN=${N_BURN:-2500}
+N_THIN=${N_THIN:-25}
+N_JOBS=${N_JOBS:-16}
+
+TOTAL_GENES=$(wc -l < $GENE_LIST)
+START_IDX=$(( (SLURM_ARRAY_TASK_ID - 1) * GENES_PER_TASK + 1 ))
+END_IDX=$(( SLURM_ARRAY_TASK_ID * GENES_PER_TASK ))
+[ $END_IDX -gt $TOTAL_GENES ] && END_IDX=$TOTAL_GENES
+
+CV_OUT=results/los_${POP}/bsbslmm_cv_chr${CHR}_chunk${SLURM_ARRAY_TASK_ID}.csv
+FDEV_DIR=results/los_${POP}/bsbslmm_fulldev_chr${CHR}
+
+mkdir -p logs results/los_${POP}
+
+echo "[$(date)] LOS bsBSLMM chr${CHR} pop=${POP} task=${SLURM_ARRAY_TASK_ID}: genes ${START_IDX}-${END_IDX} of ${TOTAL_GENES}"
+
+python3 -u scripts/run_bsbslmm_chunk.py \
+    --gene_list $GENE_LIST \
+    --start_idx $START_IDX --end_idx $END_IDX \
+    --data_dir data/los_${POP} \
+    --cv_out_csv $CV_OUT \
+    --fdev_dir $FDEV_DIR \
+    --n_iter $N_ITER --n_burn $N_BURN --n_thin $N_THIN --seed 42 \
+    --n_jobs $N_JOBS
+
+echo "[$(date)] LOS bsBSLMM chr${CHR} pop=${POP} task=${SLURM_ARRAY_TASK_ID} done"

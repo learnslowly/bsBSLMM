@@ -1,0 +1,17 @@
+#!/bin/bash
+#SBATCH --job-name=los_gc
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --time=00:15:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_gc_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_gc_%j.err
+
+source /path/to/miniconda3/etc/profile.d/conda.sh
+conda activate /path/to/miniconda3/envs/bsbslmm_env
+cd /path/to/bsBSLMM
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 10b: genomic control on S-PrediXcan output"
+python -u los/scripts/10b_genomic_control.py
+echo "[$(date)] step 10b done"

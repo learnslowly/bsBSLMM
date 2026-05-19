@@ -1,0 +1,21 @@
+#!/bin/bash
+#SBATCH --job-name=los_canon
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=01:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_canon_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_canon_%j.err
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 09b: canonicalize varIDs"
+python -u los/scripts/09b_canonicalize_varids.py
+echo "[$(date)] step 09b done"

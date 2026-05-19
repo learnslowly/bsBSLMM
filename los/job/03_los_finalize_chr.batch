@@ -1,0 +1,73 @@
+#!/bin/bash
+#SBATCH --job-name=los_finalize
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=32
+#SBATCH --time=2-00:00:00
+#SBATCH --output=logs/los_finalize_%j.out
+#SBATCH --error=logs/los_finalize_%j.err
+
+# ============================================================================
+# LOS Stage 3: Aggregate CV chunks, run inference on the LOS test cohort,
+# write per-chr summary. Mirrors job/bsbslmm_finalize_chr.batch.
+#
+# Required env: CHR, POP
+# ============================================================================
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+LOS_GENO="${LOS_GENO:-/path/to/data/LOS}"
+LOS_EXPR="${LOS_EXPR:-/path/to/data/LOS_mRNA/split}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+CHR=${CHR:?CHR env var required}
+POP=${POP:?POP env var required}
+PREFIX=${PREFIX:-bsbslmm}
+LABEL=${LABEL:-bsBSLMM LOS-${POP} chr${CHR}}
+
+FDEV_DIR=results/los_${POP}/${PREFIX}_fulldev_chr${CHR}
+TEST_DIR=results/los_${POP}/${PREFIX}_test_chr${CHR}
+ANALYSIS_DIR=results/los_${POP}/${PREFIX}_analysis_chr${CHR}
+CV_CSV=results/los_${POP}/${PREFIX}_chr${CHR}.csv
+
+VCF_TEST="${LOS_GENO}/split/LOS_chr${CHR}_${POP}_test.vcf.gz"
+EXPR_TEST="${LOS_EXPR}/LOS_${POP}/LOS_chr${CHR}_${POP}_test_gene_exp_peer_adjusted.txt"
+
+mkdir -p "$ANALYSIS_DIR"
+
+echo "[$(date)] LOS finalize chr${CHR} pop=${POP} prefix=${PREFIX}"
+echo "  Aggregating chunk CV CSVs..."
+python3 -c "
+import pandas as pd, glob
+parts = sorted(glob.glob('results/los_${POP}/${PREFIX}_cv_chr${CHR}_chunk*.csv'))
+print(f'Merging {len(parts)} chunk CSVs')
+dfs = [pd.read_csv(p) for p in parts]
+merged = pd.concat(dfs, ignore_index=True).drop_duplicates(subset=['gene_id'], keep='last')
+merged.to_csv('$CV_CSV', index=False)
+print(f'Wrote {len(merged)} genes to $CV_CSV')
+"
+
+echo "[$(date)] Inference on LOS-${POP} chr${CHR} test cohort"
+python3 -u scripts/inference_bsbslmm.py \
+    --data_dir data/los_${POP} \
+    --fulldev_dir $FDEV_DIR \
+    --output_dir $TEST_DIR \
+    --vcf_test $VCF_TEST --expr_test $EXPR_TEST \
+    --chr $CHR --n_jobs 16
+
+echo "[$(date)] Summary"
+python3 -u scripts/finalize_summary.py \
+    --chr $CHR \
+    --cv_csv $CV_CSV \
+    --test_dir $TEST_DIR \
+    --data_dir data/los_${POP} \
+    --analysis_dir $ANALYSIS_DIR \
+    --label "$LABEL"
+
+echo "[$(date)] LOS finalize chr${CHR} pop=${POP} done"

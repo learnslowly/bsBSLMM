@@ -1,0 +1,56 @@
+#!/bin/bash
+#SBATCH --job-name=los_enrichment
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=8G
+#SBATCH --time=30:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_enrichment_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_enrichment_%j.err
+
+# LOS enrichment (plan v3 §5).
+# Required env: COHORT (CA|AA|ALL)
+# Optional env: TEST_R_THRESHOLD (e.g. 0.4 for AA dual gate; unset = CV-only)
+
+PROJECT_ROOT=/path/to/bsBSLMM
+CONDA_ROOT=/path/to/miniconda3
+CONDA_ENV=bsbslmm_env
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
+
+COHORT=${COHORT:?COHORT env var required (CA|AA|ALL)}
+PANEL_LONG=${PANEL_LONG:-results/los_${COHORT}/analysis_panel/panel_long.csv}
+CV_R2=${CV_R2:-0.01}
+TEST_R_THRESHOLD=${TEST_R_THRESHOLD:-}
+TR_ARG=""
+[[ -n $TEST_R_THRESHOLD ]] && TR_ARG="--test_r_threshold $TEST_R_THRESHOLD"
+
+OUT=results/los_${COHORT}/analysis_enrichment
+[[ -n $TEST_R_THRESHOLD ]] && OUT=results/los_${COHORT}/analysis_enrichment_t${TEST_R_THRESHOLD//./}
+mkdir -p "$OUT"
+
+if [ ! -f "$PANEL_LONG" ]; then
+    echo "ERROR: panel_long not found: $PANEL_LONG"
+    echo "  Run los/scripts/05_panel_compare.py first."
+    exit 1
+fi
+
+echo "[$(date)] LOS enrichment: cohort=$COHORT  panel=$PANEL_LONG  out=$OUT"
+
+# Target gene sets — all 4 (assumes Morris + Al-Barghouthi extracted)
+ENR_DIR=data/enrichment
+python3 -u los/scripts/11_enrichment.py \
+    --panel_long "$PANEL_LONG" \
+    --cohort "$COHORT" \
+    --cv_r2_threshold "$CV_R2" \
+    $TR_ARG \
+    --target_set "G_Morris-BMD=${ENR_DIR}/morris2019_supp_genes/G_Morris-BMD.txt" \
+    --target_set "G_BMD-TWAS-coloc=${ENR_DIR}/albarghouthi2022_twas_coloc/G_BMD-TWAS-coloc.txt" \
+    --target_set "G_LOS-SV-BMD=${ENR_DIR}/su2024_los_sv_bmd/G_LOS-SV-BMD_data4_regulatory.txt" \
+    --target_set "G_LOS-SV-TWAS=${ENR_DIR}/su2024_los_sv_bmd/G_LOS-SV-TWAS.txt" \
+    --output_dir "$OUT"
+
+echo "[$(date)] LOS enrichment done"

@@ -1,0 +1,21 @@
+#!/bin/bash
+#SBATCH --job-name=los_panel
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --time=02:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_panel_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_panel_%j.err
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 05: panel_compare (bsBSLMM vs BSLMM, CA + AA)"
+python -u los/scripts/05_panel_compare.py --pops CA,AA
+echo "[$(date)] step 05 done"

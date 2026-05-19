@@ -1,0 +1,60 @@
+#!/bin/bash
+#SBATCH --job-name=sim
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=1-00:00:00
+#SBATCH --output=logs/sim_%A_%a.out
+#SBATCH --error=logs/sim_%A_%a.err
+
+# Parallel simulation array job. Each task processes a chunk of
+# (gene, scenario) pairs (PAIRS_PER_TASK each). Submit via lbatch:
+#   lbatch --array=1-N --export=ALL,N_GENES=40,SCENARIOS=...,PAIRS_PER_TASK=2 \
+#       job/simulation.batch
+# where N = ceil(N_GENES * #SCENARIOS / PAIRS_PER_TASK).
+#
+# For 40 genes × 3 scenarios = 120 pairs, PAIRS_PER_TASK=2 → 60 tasks
+# (saturates the 60-cap; ~10 min wall per task; ~10 min total wall).
+
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+GENE_LIST=${GENE_LIST:-data/real_G/gene_list_chr20.txt}
+N_GENES=${N_GENES:-40}
+SCENARIOS=${SCENARIOS:-sparse_high_snr,sparse_low_snr,polygenic_dominant}
+PAIRS_PER_TASK=${PAIRS_PER_TASK:-2}
+
+# 1-indexed inclusive slice for this array task
+START_IDX=$(( (SLURM_ARRAY_TASK_ID - 1) * PAIRS_PER_TASK + 1 ))
+END_IDX=$(( SLURM_ARRAY_TASK_ID * PAIRS_PER_TASK ))
+
+CHUNK_DIR=results/benchmark_G/analysis_simulation/chunks
+OUT_CSV=${CHUNK_DIR}/sim_long_chunk${SLURM_ARRAY_TASK_ID}.csv
+mkdir -p ${CHUNK_DIR}
+
+echo "[$(date)] sim chunk ${SLURM_ARRAY_TASK_ID}: pairs ${START_IDX}-${END_IDX}"
+echo "  N_GENES=${N_GENES} SCENARIOS=${SCENARIOS} PAIRS_PER_TASK=${PAIRS_PER_TASK}"
+echo "  OUT_CSV=${OUT_CSV}"
+
+python scripts/simulation.py \
+    --gene_list ${GENE_LIST} \
+    --n_genes ${N_GENES} \
+    --scenarios ${SCENARIOS} \
+    --start_idx ${START_IDX} \
+    --end_idx ${END_IDX} \
+    --out_csv ${OUT_CSV}
+
+echo "[$(date)] sim chunk ${SLURM_ARRAY_TASK_ID} done"

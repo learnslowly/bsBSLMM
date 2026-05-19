@@ -1,0 +1,138 @@
+# --- Generated data and results (large, recomputable) ---
+data/
+results/
+logs/
+diagnostics/
+ref/
+
+# --- Local lbatch queue state ---
+.lbatch/
+.lbatch_malformed_*/
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+build/
+dist/
+pip-log.txt
+.pytest_cache/
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.pyright_cache/
+.pytype/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+# Numba AOT cache (if anyone enables it)
+*.nbi
+*.nbc
+
+# --- Native C++ kernel (optional; built via scripts/build_native.sh) ---
+extern/pybind11/
+bsbslmm/_native_mcmc*.so
+
+# --- joblib parallel-worker scratch (left on crash) ---
+joblib_*/
+*.pkl.lz4
+
+# --- Editor / OS ---
+.DS_Store
+*.swp
+*.swo
+*.swn
+*~
+\#*\#
+.\#*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.idea/
+.vscode/
+
+# --- Editor / IDE workspace state ---
+.claude/
+.codex
+AGENTS.md
+CLAUDE.md
+
+# --- Local environment / secrets ---
+.env
+.env.local
+.envrc
+*.local
+secrets.*
+*.secret
+*.key
+*.pem
+# Public cluster config is tracked deliberately (carries no secrets, just
+# the ship-with-the-project defaults). Override with your own values.
+!config/cluster.env
+
+# --- Backup / merge artefacts ---
+*.bak
+*.orig
+*.rej
+*.tmp
+
+# --- Scratch dirs ---
+scratch/
+tmp/
+.scratch/
+tmp_*.py
+scripts/_tmp/
+
+# --- lbatch daemon log if ever written outside logs/ ---
+lbatch-daemon.log
+lbatch.log
+
+# --- Reference / writeup binaries (track .md sources, not derived binaries) ---
+*.pdf
+*.docx
+*.pptx
+*.xlsx
+
+# --- Manuscript / writeup folder (kept local; published through the journal) ---
+manuscript/
+
+# --- Local-only working notes and design docs ---
+SKILL.md
+EXPERIMENT_LOG.md
+multi_resolution_ld_sparse_mixed_model.md
+public_biological_priors_for_cis_expression_prediction.md
+rb_smm_supplementary.md
+e13_derivation.md
+e15_sparse_encoding_derivation.md
+hierarchical_bslmm_full_derivation.md
+
+# --- Local-only archive and backup folder ---
+archive/
+backups/
+
+# --- Local-only dev / diagnostic scripts (not part of the public pipeline) ---
+scripts/diagnose_*.py
+scripts/test_*.py
+scripts/validate_*.py
+scripts/fit_rbsmm_*.py
+scripts/run_rbsmm.py
+scripts/run_simulation.py
+scripts/run_bsbslmm_chr20.py
+job/02_fit_rbsmm.batch
+job/02_fit_rbsmm_cv_G.batch
+job/03_fit_rbsmm_fulldev_G.batch
+job/04_inference_rbsmm_G.batch
+job/run_rbsmm_chr.sh
+
+# --- Personal local-↔-cluster sync helper (hard-coded paths) ---
+cluster.sh
+
+# --- Transient lbatch group-id pin files left by orchestrators ---
+job/.*_group_ids*.txt
+
+# --- Stray SLURM output at repo root (logs/ already ignored) ---
+slurm-*.out

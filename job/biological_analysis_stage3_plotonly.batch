@@ -1,0 +1,25 @@
+#!/bin/bash
+#SBATCH --job-name=biol_stage3_plot
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=1-00:00:00
+#SBATCH --output=logs/biol_stage3_plot_%j.out
+#SBATCH --error=logs/biol_stage3_plot_%j.err
+
+set -eo pipefail
+export PYTHONUNBUFFERED=1
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+echo "[$(date)] start stage3 --summary-only on $(hostname)"
+python scripts/biological_analysis_stage3.py --summary-only
+RC=$?
+echo "[$(date)] end rc=$RC"
+exit $RC

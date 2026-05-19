@@ -1,0 +1,21 @@
+#!/bin/bash
+#SBATCH --job-name=los_gsea
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=02:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_gsea_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_gsea_%j.err
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 12: preranked GSEA on S-PrediXcan z-scores"
+python -u los/scripts/12_gsea_preranked.py
+echo "[$(date)] step 12 done"

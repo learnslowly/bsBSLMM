@@ -1,0 +1,78 @@
+#!/bin/bash
+#SBATCH --job-name=los_bslmm
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128G
+#SBATCH --time=2-00:00:00
+#SBATCH --output=logs/los_bslmm_%A_%a.out
+#SBATCH --error=logs/los_bslmm_%A_%a.err
+
+# v2: aligned with bsBSLMM batch (16 CPUs + 128G mem) to prevent OOMs
+# under joblib parallelism. The Python script already uses --n_jobs 16
+# internally so no further env change needed.
+
+# ============================================================================
+# LOS Stage 2b: BSLMM (GEMMA) Slurm array runner per population.
+# Mirrors job/02b_fit_bslmm_benchmark_G.batch.
+#
+# Required env: CHR, POP
+# ============================================================================
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+LOS_GENO="${LOS_GENO:-/path/to/data/LOS}"
+LOS_EXPR="${LOS_EXPR:-/path/to/data/LOS_mRNA/split}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV_GEMMA}
+cd ${PROJECT_ROOT}
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 BLIS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+CHR=${CHR:?CHR env var required}
+POP=${POP:?POP env var required}
+GENE_LIST=${GENE_LIST:-data/los_${POP}/gene_list_chr${CHR}.txt}
+GENES_PER_TASK=${GENES_PER_TASK:-10}
+N_BURN=${N_BURN:-2500}
+N_SAMPLE=${N_SAMPLE:-2500}
+
+VCF_TEST="${LOS_GENO}/split/LOS_chr${CHR}_${POP}_test.vcf.gz"
+EXPR_TEST="${LOS_EXPR}/LOS_${POP}/LOS_chr${CHR}_${POP}_test_gene_exp_peer_adjusted.txt"
+
+if [ ! -f "$VCF_TEST" ]; then
+    echo "ERROR: missing test VCF $VCF_TEST"; exit 1
+fi
+if [ ! -f "$EXPR_TEST" ]; then
+    echo "ERROR: missing test expression $EXPR_TEST"; exit 1
+fi
+
+TOTAL_GENES=$(wc -l < $GENE_LIST)
+N_TASKS=${LBATCH_ARRAY_TASK_COUNT:-$SLURM_ARRAY_TASK_COUNT}
+CHUNK_SIZE=$(( (TOTAL_GENES + N_TASKS - 1) / N_TASKS ))
+START_IDX=$(( (SLURM_ARRAY_TASK_ID - 1) * CHUNK_SIZE + 1 ))
+END_IDX=$(( SLURM_ARRAY_TASK_ID * CHUNK_SIZE ))
+[ $END_IDX -gt $TOTAL_GENES ] && END_IDX=$TOTAL_GENES
+
+mkdir -p results/los_${POP} logs
+
+echo "[$(date)] LOS BSLMM chr${CHR} pop=${POP} task=${SLURM_ARRAY_TASK_ID}/${N_TASKS}: genes ${START_IDX}-${END_IDX}"
+
+python scripts/fit_bslmm_benchmark_G.py \
+    --data_dir   data/los_${POP} \
+    --gene_list  $GENE_LIST \
+    --vcf_test   $VCF_TEST \
+    --expr_test  $EXPR_TEST \
+    --output_dir results/los_${POP} \
+    --chr $CHR \
+    --cv_seed 42 \
+    --cv_r2_threshold 0.01 \
+    --n_burn $N_BURN \
+    --n_sample $N_SAMPLE \
+    --start_index $START_IDX \
+    --end_index $END_IDX \
+    --n_jobs 16
+
+echo "[$(date)] LOS BSLMM chr${CHR} pop=${POP} task=${SLURM_ARRAY_TASK_ID} done"

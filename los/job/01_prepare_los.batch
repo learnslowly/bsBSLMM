@@ -1,0 +1,72 @@
+#!/bin/bash
+#SBATCH --job-name=los_prep
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=128G
+#SBATCH --time=2-00:00:00
+#SBATCH --output=logs/los_prep_%j.out
+#SBATCH --error=logs/los_prep_%j.err
+
+# v2: AA prep failed with OUT_OF_MEMORY at cpus=64 (joblib n_jobs=64 each
+# holding cis-window genotype matrices). Reduced to cpus=16 + 128G RAM
+# explicit. Per-gene work is fast enough that 16-way parallelism still
+# finishes a chr in ~30 min.
+
+# ============================================================================
+# LOS Stage 1: Prepare per-gene bsBSLMM input from LOS VCF + PEER expression.
+# Mirrors job/01_prepare_real_G.batch but parameterized by population.
+#
+# Required env: CHR (1..22), POP (CA|AA|ALL)
+# ============================================================================
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+LOS_GENO="${LOS_GENO:-/path/to/data/LOS}"
+LOS_EXPR_TRAINVAL="${LOS_EXPR_TRAINVAL:-${PROJECT_ROOT}/los/data/expr_trainval}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 BLIS_NUM_THREADS=1
+export PYTHONUNBUFFERED=1
+
+CHR=${CHR:?CHR env var required}
+POP=${POP:?POP env var required (CA|AA|ALL)}
+
+VCF_TRAIN="${LOS_GENO}/split/LOS_chr${CHR}_${POP}_train.vcf.gz"
+VCF_VAL="${LOS_GENO}/split/LOS_chr${CHR}_${POP}_val.vcf.gz"
+EXPR_FILE="${LOS_EXPR_TRAINVAL}/LOS_chr${CHR}_${POP}_trainval_gene_exp_peer_adjusted.txt"
+OUTPUT_DIR="data/los_${POP}"
+
+if [ ! -f "$VCF_TRAIN" ]; then
+    echo "ERROR: missing train VCF $VCF_TRAIN"; exit 1
+fi
+if [ ! -f "$EXPR_FILE" ]; then
+    echo "ERROR: missing merged train+val expr $EXPR_FILE"
+    echo "  Run los/scripts/00_merge_train_val_expr.py --pop ${POP} --chrs ${CHR} first"
+    exit 1
+fi
+
+VCF_VAL_ARG=""
+[ -f "$VCF_VAL" ] && VCF_VAL_ARG="--vcf_val $VCF_VAL"
+
+mkdir -p $OUTPUT_DIR logs
+
+echo "[$(date)] LOS prep start: chr${CHR} pop=${POP}"
+echo "  VCF_TRAIN: $VCF_TRAIN"
+echo "  VCF_VAL:   ${VCF_VAL:-<none>}"
+echo "  EXPR:      $EXPR_FILE"
+echo "  OUTPUT:    $OUTPUT_DIR"
+
+python3 -u scripts/prepare_real_G.py \
+    --vcf $VCF_TRAIN \
+    $VCF_VAL_ARG \
+    --expr_file $EXPR_FILE \
+    --output_dir $OUTPUT_DIR \
+    --chr $CHR
+
+echo "[$(date)] LOS prep done: chr${CHR} pop=${POP}"

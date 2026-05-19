@@ -1,0 +1,85 @@
+#!/bin/bash
+#SBATCH --job-name=blup
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=1-00:00:00
+#SBATCH --output=logs/blup_%A_%a.out
+#SBATCH --error=logs/blup_%A_%a.err
+
+# ============================================================================
+# Stage 2d: gBLUP benchmark on real GEUVADIS data.
+#
+# Submit with --array=1-N.  Without --array, prints the recommended command.
+# Same 3-stage pipeline as BSLMM: 5-fold CV -> fulldev -> test inference.
+# ============================================================================
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+
+CHR=${CHR:-20}
+REAL_G_DIR="data/real_G"
+GENE_LIST=${GENE_LIST:-${REAL_G_DIR}/gene_list_chr${CHR}.txt}
+MAX_NODES=${MAX_NODES:-60}
+GENES_PER_TASK=10
+
+if [ -z "$SLURM_ARRAY_TASK_ID" ]; then
+    if [ ! -f "$GENE_LIST" ]; then
+        echo "ERROR: $GENE_LIST not found."
+        exit 1
+    fi
+    TOTAL_GENES=$(wc -l < $GENE_LIST)
+    N_TASKS=$(( (TOTAL_GENES + GENES_PER_TASK - 1) / GENES_PER_TASK ))
+    if [ $N_TASKS -gt $MAX_NODES ]; then N_TASKS=$MAX_NODES; fi
+    echo "Gene list: $GENE_LIST (${TOTAL_GENES} genes -> ${N_TASKS} array tasks)"
+    echo ""
+    echo "Run:"
+    echo "  sbatch --array=1-${N_TASKS} --export=ALL,CHR=$CHR,GENE_LIST=$GENE_LIST job/02d_fit_blup_benchmark_G.batch"
+    exit 0
+fi
+
+VCF_TEST="${DATA_DIR}/1KGP/split/1KGP_chr${CHR}_ALL_test.vcf.gz"
+EXPR_TEST="${DATA_DIR}/GEUVADIS/split/EUR/GEUVADIS_chr${CHR}_EUR_test_gene_exp_peer_adjusted.txt"
+
+TOTAL_GENES=$(wc -l < $GENE_LIST)
+# Under lbatch each task sees SLURM_ARRAY_TASK_COUNT=1; LBATCH_ARRAY_TASK_COUNT preserves the original.
+N_TASKS=${LBATCH_ARRAY_TASK_COUNT:-$SLURM_ARRAY_TASK_COUNT}
+CHUNK_SIZE=$(( (TOTAL_GENES + N_TASKS - 1) / N_TASKS ))
+START_IDX=$(( (SLURM_ARRAY_TASK_ID - 1) * CHUNK_SIZE + 1 ))
+END_IDX=$(( SLURM_ARRAY_TASK_ID * CHUNK_SIZE ))
+if [ $END_IDX -gt $TOTAL_GENES ]; then END_IDX=$TOTAL_GENES; fi
+
+mkdir -p results/benchmark_G logs
+
+echo "Task $SLURM_ARRAY_TASK_ID/$N_TASKS start: chr${CHR} $(date)"
+echo "  Genes: $START_IDX-$END_IDX of $TOTAL_GENES"
+
+python scripts/fit_baselines_benchmark_G.py \
+    --method blup \
+    --data_dir   ${REAL_G_DIR} \
+    --gene_list  $GENE_LIST \
+    --vcf_test   $VCF_TEST \
+    --expr_test  $EXPR_TEST \
+    --output_dir results/benchmark_G \
+    --chr $CHR \
+    --cv_seed 42 \
+    --cv_r2_threshold 0.01 \
+    --start_index $START_IDX \
+    --end_index $END_IDX \
+    --n_jobs 16
+
+echo "Task $SLURM_ARRAY_TASK_ID finished: $(date)"

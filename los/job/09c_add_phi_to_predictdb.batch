@@ -1,0 +1,21 @@
+#!/bin/bash
+#SBATCH --job-name=los_phi
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=02:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_phi_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_phi_%j.err
+
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 09c: compute & add per-gene phi to .canon.db extras"
+python -u los/scripts/09c_add_phi_to_predictdb.py
+echo "[$(date)] step 09c done"

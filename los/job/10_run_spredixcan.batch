@@ -1,0 +1,10 @@
+#!/bin/bash
+#SBATCH --job-name=los_spxcan
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=04:00:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_spxcan_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_spxcan_%j.err
+
+bash /path/to/bsBSLMM/los/scripts/10_run_spredixcan.sh

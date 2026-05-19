@@ -1,0 +1,37 @@
+#!/bin/bash
+#SBATCH --job-name=biol_stage3
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=64
+#SBATCH --time=1-00:00:00
+#SBATCH --output=logs/biol_stage3_%j.out
+#SBATCH --error=logs/biol_stage3_%j.err
+
+set -o pipefail
+export OMP_NUM_THREADS=4
+export MKL_NUM_THREADS=4
+export OPENBLAS_NUM_THREADS=4
+export NUMEXPR_NUM_THREADS=4
+export BLIS_NUM_THREADS=4
+export PYTHONUNBUFFERED=1
+
+# --- Path configuration (override via env vars to relocate the project) ---
+PROJECT_ROOT="${PROJECT_ROOT:-/path/to/bsBSLMM}"
+DATA_DIR="${DATA_DIR:-/path/to/data}"
+CONDA_ROOT="${CONDA_ROOT:-/path/to/miniconda3}"
+CONDA_ENV="${CONDA_ENV:-bsbslmm_env}"
+CONDA_ENV_GEMMA="${CONDA_ENV_GEMMA:-gemma_env}"
+TIGAR_ROOT="${TIGAR_ROOT:-/path/to/TIGAR}"
+
+source ${CONDA_ROOT}/etc/profile.d/conda.sh
+conda activate ${CONDA_ROOT}/envs/${CONDA_ENV}
+cd ${PROJECT_ROOT}
+
+echo "[$(date)] start TWAS stage 3 on $(hostname)"
+# Force fresh recomputation — the cached CSV lacks TIGAR EN / TIGAR DPR rows
+# until this rerun lands. After it completes, future runs reuse the cache.
+rm -f results/benchmark_G/analysis_biology_stage3/twas_per_gene.csv
+python scripts/biological_analysis_stage3.py
+RC=$?
+echo "[$(date)] end rc=$RC"
+exit $RC

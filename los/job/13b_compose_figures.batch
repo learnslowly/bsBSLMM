@@ -1,0 +1,17 @@
+#!/bin/bash
+#SBATCH --job-name=los_figs2
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=2
+#SBATCH --time=00:15:00
+#SBATCH --output=/path/to/bsBSLMM/logs/los_figs2_%j.out
+#SBATCH --error=/path/to/bsBSLMM/logs/los_figs2_%j.err
+
+source /path/to/miniconda3/etc/profile.d/conda.sh
+conda activate /path/to/miniconda3/envs/bsbslmm_env
+cd /path/to/bsBSLMM
+export PYTHONUNBUFFERED=1
+
+echo "[$(date)] LOS step 13b: compose manuscript figures 18 + 19"
+python -u los/scripts/13b_compose_manuscript_figures.py
+echo "[$(date)] step 13b done"
