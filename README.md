@@ -163,9 +163,17 @@ from bsbslmm.blocks                  import compute_ld_matrix, partition_blocks
 ## Citation
 
 If you use bsBSLMM in your work, please cite:
-
-> [Manuscript citation TBD — preprint forthcoming]
-
+```
+@misc{huang2026annotationinformedblocksparsebayesianmodeling,
+      title={Annotation-Informed Block-Sparse Bayesian Modeling for cis-Expression Prediction}, 
+      author={Lei Huang and Hui Shen and Kuan-Jui Su and Chuan Qiu and Martha Isabel Gonzalez-Ramirez and Anqi Liu and Zhe Luo and Yun Gong and Yipu Zhang and Dawei Li and Chaoyang Zhang and Hong-Wen Deng},
+      year={2026},
+      eprint={2606.00483},
+      archivePrefix={arXiv},
+      primaryClass={q-bio.GN},
+      url={https://arxiv.org/abs/2606.00483}, 
+}
+```
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
